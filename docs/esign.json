@@ -13,7 +13,7 @@
       "versionDescription": "Build 9. Sign this IPA in eSign with your own certificate, then install it.",
       "localizedDescription": "Battle of the Bulges for iPhone. Download the IPA from this source, sign it in eSign with your own certificate, and install it. The app is landscape and needs iOS 13 or later.",
       "downloadURL": "https://github.com/crazyp83/battle_of_the_bulges/releases/download/ios-1.0.9/BattleoftheBulges.ipa",
-      "iconURL": "https://raw.githubusercontent.com/crazyp83/battle_of_the_bulges/main/docs/icon.png",
+      "iconURL": "https://raw.githubusercontent.com/crazyp83/battle_of_the_bulges/main/ios-icon.png",
       "tintColor": "0099cc",
       "size": 1131867289
     }
