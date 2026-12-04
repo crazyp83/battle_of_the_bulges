@@ -14029,26 +14029,14 @@ p "You asked for it. And now you shall receive."
 label DaniellaFuckSlowDay07:
 show daniellafuckslow
 play music "Sounds/daniellafuckmovie.mp3"
+# The faster and next buttons are the screens in script08.rpy.
+# Ren'Py keeps that later definition, which is what 7.2 did.
 call screen daniellafuckslow07
-screen daniellafuckslow07:
-    modal True
-    imagebutton:
-        focus_mask True
-        idle "Icons/faster.png"
-        hover "Icons/faster.png"
-        action Jump ("DaniellaFuckFastDay07") 
 
 label DaniellaFuckFastDay07:
 hide daniellafuckslow
 show daniellafuckfast
 call screen daniellafuckfast07
-screen daniellafuckfast07:
-    modal True
-    imagebutton:
-        focus_mask True
-        idle "Icons/next.png"
-        hover "Icons/next.png"
-        action Jump ("DaniellaFuckEndDay07") 
 
 label DaniellaFuckEndDay07:
 p "Ready to take the full brunt of my sperm pellets deep inside your pussy Daniella?"
