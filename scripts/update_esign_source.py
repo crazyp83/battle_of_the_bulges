@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 SOURCE_URL = "https://raw.githubusercontent.com/crazyp83/battle_of_the_bulges/main/docs/esign.json"
-ICON_URL = "https://raw.githubusercontent.com/crazyp83/battle_of_the_bulges/main/docs/icon.png"
+ICON_URL = "https://raw.githubusercontent.com/crazyp83/battle_of_the_bulges/main/ios-icon.png"
 
 
 def build_source(version: str, bundle_id: str, download_url: str, size: int, notes: str) -> dict:
