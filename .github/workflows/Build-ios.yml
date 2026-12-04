@@ -108,10 +108,8 @@ jobs:
         run: |
           set -euo pipefail
           SDK="$RUNNER_TEMP/renpy-8.3.7-sdk"
-          # A square icon in the project root is what renios turns into the home-screen icon.
-          if [[ -f game/gui/window_icon.png ]]; then
-            cp game/gui/window_icon.png ios-icon.png
-          fi
+          # ios-icon.png in the project root is the home-screen icon renios uses.
+          # Leave that committed file in place.
           rm -rf "$GITHUB_WORKSPACE/ios"
           # renpy.sh resolves the "launcher" project from the working directory.
           # The game repo also contains a renpy/ folder, so this has to run from the SDK.
