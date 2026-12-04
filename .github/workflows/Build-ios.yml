@@ -17,6 +17,7 @@ on:
     branches:
       - main
       - cursor/ios-esign-ipa-70a6
+      - cursor/ios-home-screen-icon-65e5
     tags:
       - "v*"
     paths-ignore:
