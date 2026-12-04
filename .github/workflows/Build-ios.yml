@@ -113,8 +113,11 @@ jobs:
             cp game/gui/window_icon.png ios-icon.png
           fi
           rm -rf "$GITHUB_WORKSPACE/ios"
-          "$SDK/renpy.sh" launcher ios_create "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/ios"
-          "$SDK/renpy.sh" launcher ios_populate "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/ios"
+          # renpy.sh resolves the "launcher" project from the working directory.
+          # The game repo also contains a renpy/ folder, so this has to run from the SDK.
+          cd "$SDK"
+          ./renpy.sh launcher ios_create "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/ios"
+          ./renpy.sh launcher ios_populate "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/ios"
           find "$GITHUB_WORKSPACE/ios" -maxdepth 2 -name '*.xcodeproj' -print
 
       - name: Build an unsigned device app
