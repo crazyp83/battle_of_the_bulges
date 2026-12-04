@@ -128,25 +128,71 @@ jobs:
             echo "No .xcodeproj was created" >&2
             exit 1
           fi
-          SCHEME=$(basename "$XCODEPROJ" .xcodeproj)
+          PROJECT_NAME=$(basename "$XCODEPROJ" .xcodeproj)
+          echo "=== xcodebuild -list ==="
+          xcodebuild -list -project "$XCODEPROJ" || true
+          # renios does not always share a scheme under the project name.
+          SCHEME=$(xcodebuild -list -project "$XCODEPROJ" 2>/dev/null | awk '
+            /^[[:space:]]*Schemes:[[:space:]]*$/ {flag=1; next}
+            flag && /^[[:space:]]*$/ {exit}
+            flag {
+              gsub(/^[[:space:]]+|[[:space:]]+$/, "")
+              if ($0 != "") { print; exit }
+            }
+          ')
+          TARGET=""
+          if [[ -z "$SCHEME" ]]; then
+            mkdir -p "$XCODEPROJ/xcshareddata/xcschemes"
+            find "$XCODEPROJ" -path '*xcuserdata*' -name '*.xcscheme' -exec cp {} "$XCODEPROJ/xcshareddata/xcschemes/" \;
+            SCHEME_FILE=$(find "$XCODEPROJ/xcshareddata/xcschemes" -name '*.xcscheme' -print -quit || true)
+            if [[ -n "${SCHEME_FILE:-}" ]]; then
+              SCHEME=$(basename "$SCHEME_FILE" .xcscheme)
+            fi
+          fi
+          if [[ -z "$SCHEME" ]]; then
+            TARGET=$(python3 - "$XCODEPROJ/project.pbxproj" << 'PY'
+import re
+import sys
+
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+blocks = re.findall(r"isa = PBXNativeTarget;(.*?)\n\t\t\};", text, re.S)
+for block in blocks:
+    if "com.apple.product-type.application" not in block:
+        continue
+    match = re.search(r'name = "?([^";]+)"?;', block)
+    if match:
+        print(match.group(1).strip())
+        break
+PY
+)
+          fi
+          if [[ -z "$SCHEME" && -z "$TARGET" ]]; then
+            echo "No Xcode scheme or application target in $XCODEPROJ" >&2
+            exit 1
+          fi
           BUNDLE_ID="${IOS_BUNDLE_ID:-com.crazyp83.battleofthebulges}"
           VERSION=$(sed -n 's/.*config.version = "\([^"]*\)".*/\1/p' game/options.rpy)
           VERSION="${VERSION%%$'\n'*}"
           VERSION="${VERSION:-1.0}.${GITHUB_RUN_NUMBER}"
           echo "XCODEPROJ=$XCODEPROJ" >> "$GITHUB_ENV"
-          echo "SCHEME=$SCHEME" >> "$GITHUB_ENV"
+          echo "SCHEME=${SCHEME:-$TARGET}" >> "$GITHUB_ENV"
           echo "BUNDLE_ID=$BUNDLE_ID" >> "$GITHUB_ENV"
           echo "MARKETING_VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "Project $XCODEPROJ scheme $SCHEME bundle $BUNDLE_ID version $VERSION"
+          echo "Project $PROJECT_NAME scheme ${SCHEME:-<none>} target ${TARGET:-<none>} bundle $BUNDLE_ID version $VERSION"
           if [[ "$BUNDLE_ID" == com.domain.* ]]; then
             echo "Refusing the renios placeholder bundle id: $BUNDLE_ID" >&2
             exit 1
           fi
 
+          if [[ -n "$SCHEME" ]]; then
+            SELECT=(-scheme "$SCHEME")
+          else
+            SELECT=(-target "$TARGET")
+          fi
           DERIVED="$RUNNER_TEMP/ios-derived"
           xcodebuild \
             -project "$XCODEPROJ" \
-            -scheme "$SCHEME" \
+            "${SELECT[@]}" \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
