@@ -151,20 +151,20 @@ jobs:
           fi
           if [[ -z "$SCHEME" ]]; then
             TARGET=$(python3 - "$XCODEPROJ/project.pbxproj" << 'PY'
-import re
-import sys
+          import re
+          import sys
 
-text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-blocks = re.findall(r"isa = PBXNativeTarget;(.*?)\n\t\t\};", text, re.S)
-for block in blocks:
-    if "com.apple.product-type.application" not in block:
-        continue
-    match = re.search(r'name = "?([^";]+)"?;', block)
-    if match:
-        print(match.group(1).strip())
-        break
-PY
-)
+          text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          blocks = re.findall(r"isa = PBXNativeTarget;(.*?)\n\t\t\};", text, re.S)
+          for block in blocks:
+              if "com.apple.product-type.application" not in block:
+                  continue
+              match = re.search(r'name = "?([^";]+)"?;', block)
+              if match:
+                  print(match.group(1).strip())
+                  break
+          PY
+          )
           fi
           if [[ -z "$SCHEME" && -z "$TARGET" ]]; then
             echo "No Xcode scheme or application target in $XCODEPROJ" >&2
