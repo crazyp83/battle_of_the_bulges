@@ -79,8 +79,11 @@ define gui.label_text_size = 28
 define gui.notify_text_size = 28
 
 ## The size of the game's title.
-define gui.title_text_size = 0
-define gui.version_text_size = 0
+## The main menu artwork already includes the title, so that text stays
+## hidden. These sizes are for the save, load, and preferences headings.
+## Ren'Py 8 rejects a font size of 0.
+define gui.title_text_size = 50
+define gui.version_text_size = 22
 
 ## Main and Game Menus #########################################################
 

@@ -1,0 +1,291 @@
+name: Build Ren'Py iOS App
+
+# Builds an unsigned IPA and publishes it on a GitHub Release.
+# eSign re-signs that IPA with the certificate on the phone.
+# This game's files are about 1.0 GiB, under GitHub's 2 GiB release-asset
+# limit, so pictures are scaled only when a later checkout would not fit.
+# The files stored in the repository are left as they are.
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_image_edge:
+        description: "Longest side, in pixels, used only if pictures must be scaled"
+        default: "1152"
+        required: false
+  push:
+    branches:
+      - main
+      - cursor/ios-esign-ipa-70a6
+    tags:
+      - "v*"
+    paths-ignore:
+      - "readme.md"
+      - "docs/**"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 180
+    env:
+      IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+      IOS_MAX_EDGE: ${{ github.event.inputs.max_image_edge }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: true
+
+      - name: Show build tools
+        run: |
+          set -euo pipefail
+          sw_vers
+          xcodebuild -version
+          python3 --version
+
+      - name: Cache Ren'Py SDK and renios
+        id: cache-renpy
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/renpy-8.3.7-sdk
+          key: renpy-8.3.7-sdk-renios-v1
+
+      - name: Download Ren'Py SDK and renios
+        if: steps.cache-renpy.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          SDK="$RUNNER_TEMP/renpy-8.3.7-sdk"
+          mkdir -p "$RUNNER_TEMP"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/renpy-sdk.zip" https://www.renpy.org/dl/8.3.7/renpy-8.3.7-sdk.zip
+          unzip -q "$RUNNER_TEMP/renpy-sdk.zip" -d "$RUNNER_TEMP"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/renios.zip" https://www.renpy.org/dl/8.3.7/renpy-8.3.7-renios.zip
+          unzip -q "$RUNNER_TEMP/renios.zip" -d "$SDK"
+          rm -f "$RUNNER_TEMP/renpy-sdk.zip" "$RUNNER_TEMP/renios.zip"
+          test -x "$SDK/renpy.sh"
+          test -d "$SDK/renios"
+
+      - name: Check whether pictures must be scaled
+        id: images
+        run: |
+          set -euo pipefail
+          EDGE="${IOS_MAX_EDGE:-1152}"
+          if [[ -z "$EDGE" || "$EDGE" == "null" ]]; then
+            EDGE=1152
+          fi
+          echo "EDGE=$EDGE" >> "$GITHUB_ENV"
+          DECISION=$(python3 scripts/prepare_ios_images.py --game game --check)
+          echo "$DECISION"
+          SHRINK=$(printf '%s\n' "$DECISION" | awk -F= '/^SHRINK=/{print $2}')
+          if [[ "$SHRINK" != "yes" && "$SHRINK" != "no" ]]; then
+            echo "Could not read the shrink decision" >&2
+            exit 1
+          fi
+          echo "shrink=$SHRINK" >> "$GITHUB_OUTPUT"
+
+      - name: Install image tools
+        if: steps.images.outputs.shrink == 'yes'
+        run: |
+          set -euo pipefail
+          brew install pngquant
+          python3 -m pip install --user pillow || python3 -m pip install --break-system-packages pillow
+          python3 -c 'import PIL; print("Pillow", PIL.__version__)'
+
+      - name: Scale pictures for the IPA size limit
+        if: steps.images.outputs.shrink == 'yes'
+        run: |
+          set -euo pipefail
+          python3 scripts/prepare_ios_images.py --game game --max-edge "$EDGE"
+
+      - name: Create the Xcode project
+        run: |
+          set -euo pipefail
+          SDK="$RUNNER_TEMP/renpy-8.3.7-sdk"
+          # A square icon in the project root is what renios turns into the home-screen icon.
+          if [[ -f game/gui/window_icon.png ]]; then
+            cp game/gui/window_icon.png ios-icon.png
+          fi
+          rm -rf "$GITHUB_WORKSPACE/ios"
+          # renpy.sh resolves the "launcher" project from the working directory.
+          # The game repo also contains a renpy/ folder, so this has to run from the SDK.
+          cd "$SDK"
+          ./renpy.sh launcher ios_create "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/ios"
+          ./renpy.sh launcher ios_populate "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/ios"
+          find "$GITHUB_WORKSPACE/ios" -maxdepth 2 -name '*.xcodeproj' -print
+
+      - name: Build an unsigned device app
+        run: |
+          set -euo pipefail
+          XCODEPROJ=$(find "$GITHUB_WORKSPACE/ios" -maxdepth 1 -name '*.xcodeproj' -print -quit)
+          if [[ -z "$XCODEPROJ" ]]; then
+            echo "No .xcodeproj was created" >&2
+            exit 1
+          fi
+          PROJECT_NAME=$(basename "$XCODEPROJ" .xcodeproj)
+          echo "=== xcodebuild -list ==="
+          xcodebuild -list -project "$XCODEPROJ" || true
+          # renios does not always share a scheme under the project name.
+          SCHEME=$(xcodebuild -list -project "$XCODEPROJ" 2>/dev/null | awk '
+            /^[[:space:]]*Schemes:[[:space:]]*$/ {flag=1; next}
+            flag && /^[[:space:]]*$/ {exit}
+            flag {
+              gsub(/^[[:space:]]+|[[:space:]]+$/, "")
+              if ($0 != "") { print; exit }
+            }
+          ')
+          TARGET=""
+          if [[ -z "$SCHEME" ]]; then
+            mkdir -p "$XCODEPROJ/xcshareddata/xcschemes"
+            find "$XCODEPROJ" -path '*xcuserdata*' -name '*.xcscheme' -exec cp {} "$XCODEPROJ/xcshareddata/xcschemes/" \;
+            SCHEME_FILE=$(find "$XCODEPROJ/xcshareddata/xcschemes" -name '*.xcscheme' -print -quit || true)
+            if [[ -n "${SCHEME_FILE:-}" ]]; then
+              SCHEME=$(basename "$SCHEME_FILE" .xcscheme)
+            fi
+          fi
+          if [[ -z "$SCHEME" ]]; then
+            TARGET=$(python3 - "$XCODEPROJ/project.pbxproj" << 'PY'
+          import re
+          import sys
+
+          text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          blocks = re.findall(r"isa = PBXNativeTarget;(.*?)\n\t\t\};", text, re.S)
+          for block in blocks:
+              if "com.apple.product-type.application" not in block:
+                  continue
+              match = re.search(r'name = "?([^";]+)"?;', block)
+              if match:
+                  print(match.group(1).strip())
+                  break
+          PY
+          )
+          fi
+          if [[ -z "$SCHEME" && -z "$TARGET" ]]; then
+            echo "No Xcode scheme or application target in $XCODEPROJ" >&2
+            exit 1
+          fi
+          BUNDLE_ID="${IOS_BUNDLE_ID:-com.crazyp83.battleofthebulges}"
+          VERSION=$(sed -n 's/.*config.version = "\([^"]*\)".*/\1/p' game/options.rpy)
+          VERSION="${VERSION%%$'\n'*}"
+          VERSION="${VERSION:-1.0}.${GITHUB_RUN_NUMBER}"
+          echo "XCODEPROJ=$XCODEPROJ" >> "$GITHUB_ENV"
+          echo "SCHEME=${SCHEME:-$TARGET}" >> "$GITHUB_ENV"
+          echo "BUNDLE_ID=$BUNDLE_ID" >> "$GITHUB_ENV"
+          echo "MARKETING_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Project $PROJECT_NAME scheme ${SCHEME:-<none>} target ${TARGET:-<none>} bundle $BUNDLE_ID version $VERSION"
+          if [[ "$BUNDLE_ID" == com.domain.* ]]; then
+            echo "Refusing the renios placeholder bundle id: $BUNDLE_ID" >&2
+            exit 1
+          fi
+
+          if [[ -n "$SCHEME" ]]; then
+            SELECT=(-scheme "$SCHEME")
+          else
+            SELECT=(-target "$TARGET")
+          fi
+          DERIVED="$RUNNER_TEMP/ios-derived"
+          xcodebuild \
+            -project "$XCODEPROJ" \
+            "${SELECT[@]}" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$DERIVED" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            ENABLE_BITCODE=NO \
+            build
+
+          APP=$(find "$DERIVED/Build/Products" -type d -name '*.app' -path '*iphoneos*' -print -quit)
+          if [[ -z "$APP" || ! -d "$APP" ]]; then
+            echo "Built .app not found under $DERIVED/Build/Products" >&2
+            find "$DERIVED/Build/Products" -maxdepth 2 -print
+            exit 1
+          fi
+          echo "APP_PATH=$APP" >> "$GITHUB_ENV"
+          echo "Built $APP"
+          du -sh "$APP"
+
+      - name: Package an unsigned IPA
+        run: |
+          set -euo pipefail
+          chmod +x scripts/package_esign_ipa.sh
+          IPA="$RUNNER_TEMP/BattleoftheBulges.ipa"
+          scripts/package_esign_ipa.sh \
+            --app "$APP_PATH" \
+            --output "$IPA" \
+            --bundle-id "$BUNDLE_ID" \
+            --display-name "Battle of the Bulges" \
+            --short-version "$MARKETING_VERSION" \
+            --build-version "$GITHUB_RUN_NUMBER"
+          echo "IPA_PATH=$IPA" >> "$GITHUB_ENV"
+          IPA_SIZE=$(stat -f%z "$IPA")
+          echo "IPA_SIZE=$IPA_SIZE" >> "$GITHUB_ENV"
+          echo "IPA is $IPA_SIZE bytes"
+
+      - name: Publish the GitHub Release and eSign source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="ios-${MARKETING_VERSION}"
+          NOTES=$(cat <<EOF
+          Unsigned iOS build of Battle of the Bulges ${MARKETING_VERSION}.
+
+          Import this IPA into eSign and sign it with your own certificate before installing it. iOS will not launch this file until eSign has signed it.
+
+          Bundle ID: ${BUNDLE_ID}
+          eSign source: https://raw.githubusercontent.com/crazyp83/battle_of_the_bulges/main/docs/esign.json
+
+          Pictures inside this IPA are the repository files unless the game directory was over the 1.75 GiB packaging budget. Repository files are not rewritten.
+          EOF
+          )
+          # The workflow's own token creates the release. A re-run replaces the same tag.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete "$TAG" --yes --cleanup-tag
+          fi
+          gh release create "$TAG" "$IPA_PATH" \
+            --title "Battle of the Bulges ${MARKETING_VERSION}" \
+            --notes "$NOTES" \
+            --target "$GITHUB_SHA"
+
+          DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/BattleoftheBulges.ipa"
+          python3 scripts/update_esign_source.py \
+            --version "$MARKETING_VERSION" \
+            --bundle-id "$BUNDLE_ID" \
+            --download-url "$DOWNLOAD_URL" \
+            --size "$IPA_SIZE" \
+            --notes "Build ${GITHUB_RUN_NUMBER}. Sign this IPA in eSign with your own certificate, then install it."
+
+          if [[ "${GITHUB_REF_TYPE}" == "branch" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add docs/esign.json
+            if git diff --cached --quiet; then
+              echo "eSign source already matches this build"
+            else
+              git commit -m "Update eSign source for Battle of the Bulges ${MARKETING_VERSION} [skip ci]"
+              git push origin "HEAD:${GITHUB_REF_NAME}"
+            fi
+          fi
+
+          {
+            echo "### iOS build"
+            echo "- IPA: [${TAG}/BattleoftheBulges.ipa](${DOWNLOAD_URL})"
+            echo "- Size: ${IPA_SIZE} bytes"
+            echo "- Bundle ID: \`${BUNDLE_ID}\`"
+            echo "- eSign source: https://raw.githubusercontent.com/crazyp83/battle_of_the_bulges/main/docs/esign.json"
+          } >> "$GITHUB_STEP_SUMMARY"

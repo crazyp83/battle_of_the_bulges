@@ -18,7 +18,10 @@ define config.name = _("Battle of the Bulges")
 ## Determines if the title given above is shown on the main menu screen. Set
 ## this to False to hide the title.
 
-define gui.show_name = True
+## The title is painted into the main menu artwork, so the default text
+## title stays hidden. gui.rpy also sets this to False; this later file
+## is the one Ren'Py keeps.
+define gui.show_name = False
 
 
 ## The version of the game.
@@ -146,7 +149,13 @@ define config.save_directory = "MorningLust-1489692538"
 define config.window_icon = "gui/window_icon.png"
 init -1:
     python hide:
-        config.developer = True
+        # Packaged builds, including the iOS release, leave the developer
+        # menu off. "auto" is on in the Ren'Py launcher and off once the
+        # game is built. The iOS app is forced off either way.
+        if renpy.ios:
+            config.developer = False
+        else:
+            config.developer = "auto"
 
 ## Icon ########################################################################
 ##
