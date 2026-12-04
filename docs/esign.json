@@ -1,0 +1,21 @@
+{
+  "name": "Battle of the Bulges",
+  "identifier": "com.crazyp83.battleofthebulges.source",
+  "sourceURL": "https://raw.githubusercontent.com/crazyp83/battle_of_the_bulges/main/docs/esign.json",
+  "apps": [
+    {
+      "name": "Battle of the Bulges",
+      "bundleIdentifier": "com.crazyp83.battleofthebulges",
+      "developerName": "EpicLust",
+      "subtitle": "Visual novel for iPhone, signed in eSign",
+      "version": "1.0",
+      "versionDate": "2026-12-04",
+      "versionDescription": "The first iOS build replaces this entry with the real IPA size and download link.",
+      "localizedDescription": "Battle of the Bulges for iPhone. Download the IPA from this source, sign it in eSign with your own certificate, and install it. The app is landscape and needs iOS 13 or later.",
+      "downloadURL": "https://github.com/crazyp83/battle_of_the_bulges/releases/latest/download/BattleoftheBulges.ipa",
+      "iconURL": "https://raw.githubusercontent.com/crazyp83/battle_of_the_bulges/main/docs/icon.png",
+      "tintColor": "0099cc",
+      "size": 0
+    }
+  ]
+}
