@@ -58,3 +58,20 @@ Distribution: This game may be distributed freely, provided it is not modified a
 Thank you for playing “Battle of the Bulges”! Enjoy your adventure on the island of Veri-Bosti.
 
 This README should provide everything you need to get started with the game. Have fun! 
+
+## iOS with eSign
+
+The iPhone build is an unsigned IPA, built by GitHub Actions with the Ren'Py 8.3.7 SDK and its iOS support (renios). eSign downloads it, signs it with your certificate, and installs it. Finished IPAs are attached to [GitHub Releases](https://github.com/crazyp83/battle_of_the_bulges/releases).
+
+A build starts when you push to main, when you push a tag that starts with v, or when you start it yourself: on GitHub open Actions, open "Build Ren'Py iOS App", and choose Run workflow. Pushes that only change this readme or the docs folder do not start one.
+
+To install, add the shared eSign source once:
+
+https://raw.githubusercontent.com/crazyp83/esign-source/main/esign.json
+
+1. Open eSign and go to the Sources tab.
+2. Add the address above.
+3. Download Battle of the Bulges from that source.
+4. Sign it with your certificate and install it.
+
+You can also download the IPA from the GitHub Release in Safari and share the file into eSign.
