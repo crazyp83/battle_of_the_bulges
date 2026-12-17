@@ -1423,7 +1423,7 @@ menu:
                 d "Your choice mr I'm-too-important-to-wash-a-car-for-five-dollars!..."
                 d "Anything else?"
                 jump AuntDebbyHouseMenuDay07
-    "How about you get down on your knees and worship your Master's cock again?" if (debbyfuckedoffice == True) or (debbyfuckedhome == True)):
+    "How about you get down on your knees and worship your Master's cock again?" if (debbyfuckedoffice == True) or (debbyfuckedhome == True):
         d "Well... I don't know [name], I..."
         p "Your Master ir ORDERING YOU bitch!"
         d "Of course Master, come in and your slave will get ready for you."
@@ -5013,7 +5013,7 @@ menu:
 
 label NikkiChantelleChoiceDay07:
 menu:
-    "Chantelle, I was wondering if you wanted to accompany me to the downtown gym, I'm a member and I can invite you for free..." if (gymmember == True) and (invitedchantelle == False) and (invitedchantelle05 == False) nd (invitedchantelle06 == False):
+    "Chantelle, I was wondering if you wanted to accompany me to the downtown gym, I'm a member and I can invite you for free..." if (gymmember == True) and (invitedchantelle == False) and (invitedchantelle05 == False) and (invitedchantelle06 == False):
         ch "Ooh, that would be wonderful, thank you. I need to train, I'm feeling too fat lately."
         window hide
         $ lust_points[2] += 1

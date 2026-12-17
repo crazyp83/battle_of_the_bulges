@@ -167,22 +167,33 @@ rm -f "$OUTPUT"
 (
   cd "$WORK"
   # -X drops Mac extra fields that make zsign reject the archive.
-  zip -r -X -1 "$OUTPUT" Payload
+  # -q keeps a multi-gigabyte game from filling the build log.
+  zip -q -r -X -1 "$OUTPUT" Payload
 )
 
-if zipinfo -1 "$OUTPUT" | grep -q '_CodeSignature\|embedded.mobileprovision\|__MACOSX'; then
-  echo "IPA still contains a signature, profile, or __MACOSX folder" >&2
-  exit 1
-fi
-if zipinfo -1 "$OUTPUT" | grep -v "^Payload/" | grep -q .; then
+# Read the listing once. A pipe into grep -q exits early, and pipefail
+# then treats the resulting SIGPIPE as a missing Info.plist.
+listing=$(zipinfo -1 "$OUTPUT")
+nl=$'\n'
+case "${nl}${listing}${nl}" in
+  *"${nl}"*"_CodeSignature"*|*"${nl}"*"embedded.mobileprovision"*|*"${nl}"*"__MACOSX"*)
+    echo "IPA still contains a signature, profile, or __MACOSX folder" >&2
+    exit 1
+    ;;
+esac
+outside=$(printf '%s\n' "$listing" | grep -v '^Payload/' || true)
+if [[ -n "$outside" ]]; then
   echo "IPA contains entries outside Payload/" >&2
-  zipinfo -1 "$OUTPUT" | grep -v "^Payload/" | head
+  printf '%s\n' "$outside" | head
   exit 1
 fi
-if ! zipinfo -1 "$OUTPUT" | grep -q "^Payload/$APP_NAME/Info.plist$"; then
-  echo "IPA is missing Payload/$APP_NAME/Info.plist" >&2
-  exit 1
-fi
+case "${nl}${listing}${nl}" in
+  *"${nl}Payload/${APP_NAME}/Info.plist${nl}"*) ;;
+  *)
+    echo "IPA is missing Payload/$APP_NAME/Info.plist" >&2
+    exit 1
+    ;;
+esac
 
 # Store the absolute path. zip was given an absolute --output, so this is it.
 IPA_SIZE=$(stat -f%z "$OUTPUT")

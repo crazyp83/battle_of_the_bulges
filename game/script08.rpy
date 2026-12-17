@@ -990,7 +990,7 @@ scene pompom01 with dissolve
 $ renpy.pause(1.0, hard=True)
 br "H-A-R-D..."
 hg "Sainte-Nitouche, Sainte-Nitouche!"
-br"...C-O-X..."
+br "...C-O-X..."
 scene pompom02 with dissolve
 $ renpy.pause(1.0, hard=True)
 hg "...Give it a PUSH!"
