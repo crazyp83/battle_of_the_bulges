@@ -3,14 +3,16 @@ name: Build Ren'Py iOS App
 # Builds an unsigned IPA and publishes it on a GitHub Release.
 # eSign re-signs that IPA with the certificate on the phone.
 # This game's files are about 1.0 GiB, under GitHub's 2 GiB release-asset
-# limit, so pictures are scaled only when a later checkout would not fit.
-# The files stored in the repository are left as they are.
+# limit, so pictures are left alone unless a later checkout would not fit.
+# They are never resized. Over-budget pictures are recompressed to lossy
+# WebP at the same pixel size, or the build fails. The files stored in the
+# repository are left as they are.
 
 on:
   workflow_dispatch:
     inputs:
       max_image_edge:
-        description: "Longest side, in pixels, used only if pictures must be scaled"
+        description: "Ignored. Pictures are never resized; this input remains so old dispatches still run."
         default: "1152"
         required: false
   push:
@@ -73,7 +75,7 @@ jobs:
           test -x "$SDK/renpy.sh"
           test -d "$SDK/renios"
 
-      - name: Check whether pictures must be scaled
+      - name: Check whether pictures must be recompressed
         id: images
         run: |
           set -euo pipefail
@@ -95,11 +97,10 @@ jobs:
         if: steps.images.outputs.shrink == 'yes'
         run: |
           set -euo pipefail
-          brew install pngquant
           python3 -m pip install --user pillow || python3 -m pip install --break-system-packages pillow
           python3 -c 'import PIL; print("Pillow", PIL.__version__)'
 
-      - name: Scale pictures for the IPA size limit
+      - name: Recompress pictures without resizing
         if: steps.images.outputs.shrink == 'yes'
         run: |
           set -euo pipefail
@@ -235,6 +236,12 @@ jobs:
           echo "IPA_SIZE=$IPA_SIZE" >> "$GITHUB_ENV"
           echo "IPA is $IPA_SIZE bytes"
 
+      - name: Check full-screen images kept their pixel size
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user pillow || python3 -m pip install --break-system-packages pillow
+          python3 scripts/check_ipa_image_sizes.py --ipa "$IPA_PATH" --game game
+
       - name: Publish the GitHub Release and eSign source
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -249,7 +256,7 @@ jobs:
           Bundle ID: ${BUNDLE_ID}
           eSign source: https://raw.githubusercontent.com/crazyp83/battle_of_the_bulges/main/docs/esign.json
 
-          Pictures inside this IPA are the repository files unless the game directory was over the 1.75 GiB packaging budget. Repository files are not rewritten.
+          Pictures inside this IPA keep their repository pixel size. If the game directory was over the 1.75 GiB packaging budget they were recompressed to WebP and were not scaled down. Repository files are not rewritten.
           EOF
           )
           # The workflow's own token creates the release. A re-run replaces the same tag.
