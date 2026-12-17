@@ -333,7 +333,6 @@ jobs:
           echo "marketing_version=$MARKETING_VERSION" >> "$GITHUB_OUTPUT"
           echo "ipa_size=$IPA_SIZE" >> "$GITHUB_OUTPUT"
           echo "IPA is $IPA_SIZE bytes"
-          cp "$IPA" "$RUNNER_TEMP/BattleoftheBulges.ipa"
 
       - name: Upload the unsigned IPA
         uses: actions/upload-artifact@v4
@@ -402,14 +401,19 @@ jobs:
               sys.exit(1)
           print(f"Info.plist minimum iOS {minimum}, launch {info.get('UILaunchStoryboardName')}, {orientations}")
           PY
-          if ! find "$WORK/Payload" -name '*.storyboardc' -o -name 'Launch Screen.storyboardc' | grep -q .; then
+          # Do not pipe find into grep -q. grep -q exits at the first match and
+          # closes the pipe; under pipefail the next find write is SIGPIPE and
+          # a storyboard that is present looks missing.
+          storyboard=$(find "$WORK/Payload" \( -name '*.storyboardc' -o -name 'Launch Screen.storyboardc' \) -print -quit)
+          if [[ -z "$storyboard" ]]; then
             echo "Launch screen storyboard was not compiled into the app" >&2
             find "$WORK/Payload" -name '*Launch*' -print
             exit 1
           fi
-          if ! find "$WORK/Payload" -path '*/base/lib/python3.12/*' -print -quit | grep -q .; then
+          python_lib=$(find "$WORK/Payload" -path '*/base/lib/python3.12/*' -print -quit)
+          if [[ -z "$python_lib" ]]; then
             echo "base/lib is missing python3.12" >&2
-            find "$WORK/Payload" -path '*/base/lib/*' -maxdepth 8 -print | head
+            find "$WORK/Payload" -path '*/base/lib/*' -maxdepth 8 -print | head || true
             exit 1
           fi
           echo "base/lib contains python3.12"
